@@ -1,0 +1,61 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: purchase_prediction_backend
+    restart: unless-stopped
+    environment:
+      DATABASE_PATH: /app/data/purchase_prediction.db
+      CSV_PATH: /data/purchase_training_data_1.csv
+      MODEL_PATH: /app/artifacts/purchase_model.joblib
+      CORS_ORIGINS: http://localhost,http://localhost:3000,http://127.0.0.1
+    volumes:
+      - ./purchase_training_data_1.csv:/data/purchase_training_data_1.csv:ro
+      - backend_data:/app/data
+      - backend_artifacts:/app/artifacts
+    expose:
+      - "8000"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: /api
+    container_name: purchase_prediction_frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    expose:
+      - "3000"
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: purchase_prediction_nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - certbot_www:/var/www/certbot
+      - certbot_conf:/etc/letsencrypt
+    depends_on:
+      - frontend
+      - backend
+
+  certbot:
+    image: certbot/certbot:latest
+    container_name: purchase_prediction_certbot
+    restart: unless-stopped
+    volumes:
+      - certbot_www:/var/www/certbot
+      - certbot_conf:/etc/letsencrypt
+    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot; sleep 12h & wait $${!}; done;'"
+
+volumes:
+  backend_data:
+  backend_artifacts:
+  certbot_www:
+  certbot_conf:
